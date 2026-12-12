@@ -10,6 +10,7 @@ clap = { version = "4", features = ["derive"] }
 csv = "1"
 diesel = { version = "2", features = ["sqlite"] }
 indicatif = "0.18"
+inchi-parser = { git = "https://github.com/earth-metabolome-initiative/inchi-parser", branch = "main" }
 machaca = { path = "../machaca" }
 rusqlite = "0.37"
 oxigraph = { version = "=0.5.13", default-features = false }
@@ -20,4 +21,5 @@ shacl = "=0.3.39"
 rudof_rdf = { version = "=0.3.39", default-features = false }
 sparql_service = { version = "=0.3.39", default-features = false }
 toml = "0.8"
+wikidata-lookup = { git = "https://github.com/commons-research/wikidata-lookup", branch = "main" }
 
