@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
+use inchi_parser::inchi_key::InChIKey;
 use indicatif::{ProgressBar, ProgressStyle};
 use oxigraph::io::{RdfFormat, RdfParser, RdfSerializer, WriterQuadSerializer};
 use oxigraph::model::{Literal, NamedNode, Term, Triple};
@@ -14,6 +15,7 @@ use oxigraph::sparql::results::{QueryResultsFormat, QueryResultsSerializer};
 use oxigraph::store::Store;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use sha2::{Digest, Sha256};
+use wikidata_lookup::{Qid, QidError};
 use crate::artifact;
 
 const TERM: &str = "urn:mato:term:";
@@ -35,24 +37,14 @@ fn local(parts: &[&str]) -> String {
 fn term(name: &str) -> String {
     format!("{TERM}{name}")
 }
+/// Reads a bare QID or a Wikidata entity IRI and returns the item's `http` entity IRI.
 fn qid(value: &str) -> Option<String> {
-    let id = value
-        .strip_prefix("http://www.wikidata.org/entity/")
-        .or_else(|| value.strip_prefix("https://www.wikidata.org/entity/"))
-        .unwrap_or(value);
-    let number = id.strip_prefix('Q')?;
-    (!number.is_empty()
-        && number.bytes().all(|c| c.is_ascii_digit())
-        && number != "0"
-        && !number.starts_with('0'))
-    .then(|| format!("http://www.wikidata.org/entity/{id}"))
-}
-fn full_inchikey(value: &str) -> bool {
-    let mut parts = value.split('-');
-    matches!((parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some(first), Some(second), Some(third), None)
-        if first.len() == 14 && second.len() == 10 && third.len() == 1
-            && [first, second, third].iter().all(|part| part.bytes().all(|c| c.is_ascii_uppercase())))
+    let item = match Qid::from_entity_iri(value) {
+        Err(QidError::Iri(_)) => value.parse(),
+        read => read,
+    };
+    item.ok()
+        .map(|item| format!("http://www.wikidata.org/entity/{item}"))
 }
 fn file_hash(path: &Path) -> Result<String> {
     let mut reader = File::open(path).with_context(|| format!("read {}", path.display()))?;
@@ -722,7 +714,7 @@ pub fn export(database: &Path, dataset_id: i64, output: &Path) -> Result<()> {
                         }
                         if let Some(key) = inchikey {
                             graph.text(&hit_uri, "inchikey", &key)?;
-                            if has_chemical && full_inchikey(&key) {
+                            if has_chemical && key.parse::<InChIKey>().is_ok() {
                                 let lookup: Option<String> = db
                                     .query_row(
                                         "SELECT status FROM chemical_lookups WHERE inchikey=?1",
